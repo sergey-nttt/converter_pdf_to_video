@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF в Видео + Титульный лист</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        :root { --primary: #4285f4; --bg: #f5f7fa; --text: #333; --danger: #ea4335; }
+        body { font-family: 'Segoe UI', sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background: var(--bg); color: var(--text); }
+        .container { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h1 { color: var(--primary); text-align: center; margin-bottom: 30px; }
+        .step { margin-bottom: 25px; padding: 20px; background: #f8f9fa; border-radius: 8px; border-left: 4px solid var(--primary); }
+        .step h3 { margin-top: 0; color: #444; display: flex; align-items: center; gap: 10px; }
+        textarea { width: 100%; height: 140px; padding: 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; resize: vertical; box-sizing: border-box; font-family: inherit; }
+        input[type="file"] { display: block; width: 100%; padding: 15px; background: white; border: 1px dashed #ccc; border-radius: 6px; cursor: pointer; box-sizing: border-box; }
+        input[type="file"]:hover { border-color: var(--primary); background: #f0f7ff; }
+        input[type="text"], input[type="number"] { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; box-sizing: border-box; }
+        input[type="text"]:focus, input[type="number"]:focus, textarea:focus { border-color: var(--primary); outline: none; }
+        
+        .btn-group { display: flex; gap: 10px; margin-top: 15px; }
+        button { flex: 1; padding: 14px; font-size: 16px; border-radius: 6px; cursor: pointer; transition: 0.2s; font-weight: 600; border: none; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: #3367d6; }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-danger:hover { background: #d33426; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        
+        #status { margin-top: 20px; padding: 15px; border-radius: 6px; display: none; }
+        #preview-container { margin-top: 20px; text-align: center; display: none; background: #000; padding: 10px; border-radius: 8px; }
+        #preview { max-width: 100%; border-radius: 4px; }
+        
+        .progress-bar { width: 100%; height: 10px; background: #eee; border-radius: 5px; overflow: hidden; margin-top: 10px; display: none; }
+        .progress-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.3s; }
+        .note { font-size: 13px; color: #666; margin-top: 8px; line-height: 1.4; }
+        .warning { background: #fff3cd; color: #856404; padding: 10px; border-radius: 6px; margin-top: 10px; font-size: 13px; border: 1px solid #ffeeba; }
+        
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 10px; }
+        .option-item { background: white; padding: 10px; border-radius: 6px; border: 1px solid #eee; }
+        .option-item label { display: block; font-size: 13px; font-weight: bold; margin-bottom: 5px; }
+        .option-item input, .option-item select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        
+        .title-preview { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 40px; border-radius: 8px; margin-top: 15px; text-align: center; }
+        .title-preview h2 { margin: 0 0 20px 0; font-size: 28px; }
+        .title-preview p { margin: 10px 0; font-size: 18px; opacity: 0.9; }
+        .title-label { font-size: 14px; opacity: 0.7; margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📄 PDF в Видео + Титульный лист</h1>
+        
+        <!-- ШАГ 1: Титульный лист -->
+        <div class="step">
+            <h3>1. Титульный лист (опционально)</h3>
+            <div class="options-grid">
+                <div class="option-item">
+                    <label>👤 ФИО:</label>
+                    <input type="text" id="fio" placeholder="Иванов Иван Иванович">
+                </div>
+                <div class="option-item">
+                    <label>🏫 ПОО (Организация):</label>
+                    <input type="text" id="poo" placeholder="МБОУ СОШ №1">
+                </div>
+            </div>
+            <div class="option-item" style="margin-top: 10px;">
+                <label>🏛️ Муниципалитет:</label>
+                <input type="text" id="municipality" placeholder="г. Москва">
+            </div>
+            <div class="option-item" style="margin-top: 10px;">
+                <label>⏱️ Время показа титула (сек):</label>
+                <input type="number" id="titleDuration" value="5" min="1" max="30">
+            </div>
+            
+            <div id="titlePreview" class="title-preview" style="display: none;">
+                <h2>Титульный лист</h2>
+                <div class="title-label">ФИО</div>
+                <p id="previewFio">-</p>
+                <div class="title-label">Организация</div>
+                <p id="previewPoo">-</p>
+                <div class="title-label">Муниципалитет</div>
+                <p id="previewMun">-</p>
+            </div>
+            <div class="note">Заполните поля выше, чтобы добавить титульный слайд в начало видео</div>
+        </div>
+
+        <!-- ШАГ 2: PDF файлы -->
+        <div class="step">
+            <h3>2. Загрузите PDF файлы</h3>
+            <input type="file" id="pdfInput" multiple accept=".pdf">
+            <div class="note">Можно выбрать несколько файлов (зажмите Ctrl/Cmd)</div>
+        </div>
+
+        <!-- ШАГ 3: Текст -->
+        <div class="step">
+            <h3>3. Текст (Озвучка + Субтитры)</h3>
+            <textarea id="textToSpeech" placeholder="Введите текст... Он будет отображаться на слайдах и озвучиваться.">Здравствуйте! Это видео создано автоматически. Текст внизу экрана — это субтитры, которые синхронизированы с показом слайдов.</textarea>
+            
+            <div class="options-grid">
+                <div class="option-item">
+                    <label>🎤 Источник звука:</label>
+                    <select id="audioSource">
+                        <option value="mic">Микрофон (Надежно)</option>
+                        <option value="synth">Синтезатор речи (Экспериментально)</option>
+                    </select>
+                    <div class="note" style="font-size:11px;">Микрофон запишет ваш голос в видео. Синтезатор может не попасть в запись.</div>
+                </div>
+                <div class="option-item">
+                    <label>🗣️ Голос (для синтеза):</label>
+                    <select id="voiceSelect"><option>Загрузка...</option></select>
+                </div>
+            </div>
+        </div>
+
+        <!-- ШАГ 4: Настройки -->
+        <div class="step">
+            <h3>4. Настройки показа</h3>
+            <div class="options-grid">
+                <div class="option-item">
+                    <label>⏱️ Длительность слайда (сек):</label>
+                    <input type="number" id="slideDuration" value="4" min="1" max="20">
+                </div>
+                <div class="option-item">
+                    <label>📝 Размер субтитров (px):</label>
+                    <input type="number" id="subtitleSize" value="48" min="20" max="100">
+                </div>
+            </div>
+            <div class="warning">
+                ⚠️ <strong>Важно:</strong> Видео записывается в реальном времени. Не переключайте вкладки во время записи!
+            </div>
+        </div>
+
+        <div class="btn-group">
+            <button id="createBtn" class="btn-primary" onclick="createVideo()">🎬 Начать запись видео</button>
+            <button id="stopBtn" class="btn-danger" onclick="stopVideo()" disabled>⏹️ Стоп</button>
+        </div>
+        
+        <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
+        <div id="status"></div>
+        <div id="preview-container"><canvas id="preview"></canvas></div>
+    </div>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        let isRecording = false;
+        let selectedVoice = null;
+        let speechUtterance = null;
+        let titleSlideCanvas = null;
+
+        // Предпросмотр титульного листа
+        function updateTitlePreview() {
+            const fio = document.getElementById('fio').value || '-';
+            const poo = document.getElementById('poo').value || '-';
+            const mun = document.getElementById('municipality').value || '-';
+            
+            document.getElementById('previewFio').textContent = fio;
+            document.getElementById('previewPoo').textContent = poo;
+            document.getElementById('previewMun').textContent = mun;
+            
+            const hasData = fio !== '-' || poo !== '-' || mun !== '-';
+            document.getElementById('titlePreview').style.display = hasData ? 'block' : 'none';
+        }
+
+        ['fio', 'poo', 'municipality'].forEach(id => {
+            document.getElementById(id).addEventListener('input', updateTitlePreview);
+        });
+
+        // Инициализация голосов
+        function loadVoices() {
+            const voices = speechSynthesis.getVoices();
+            const voiceSelect = document.getElementById('voiceSelect');
+            voiceSelect.innerHTML = '';
+            voices.forEach((voice, index) => {
+                const option = document.createElement('option');
+                option.textContent = `${voice.name} (${voice.lang})`;
+                option.value = index;
+                if (voice.lang.includes('ru')) option.selected = true;
+                voiceSelect.appendChild(option);
+            });
+            if(voices.length > 0) selectedVoice = voices[voiceSelect.value];
+        }
+        speechSynthesis.onvoiceschanged = loadVoices;
+        setTimeout(loadVoices, 500);
+        document.getElementById('voiceSelect').addEventListener('change', (e) => {
+            selectedVoice = speechSynthesis.getVoices()[e.target.value];
+        });
+
+        function log(message, type = 'info') {
+            const status = document.getElementById('status');
+            status.style.display = 'block';
+            status.innerHTML = `<strong>${type === 'error' ? '❌' : type === 'success' ? '✅' : 'ℹ️'}</strong> ${message}`;
+            status.style.background = type === 'error' ? '#ffebee' : type === 'success' ? '#e6f4ea' : '#e8f4fd';
+            status.style.color = type === 'error' ? '#c5221f' : type === 'success' ? '#137333' : '#1967d2';
+        }
+
+        function updateProgress(percent) {
+            document.getElementById('progressBar').style.display = 'block';
+            document.getElementById('progressFill').style.width = percent + '%';
+        }
+
+        // Создание титульного слайда
+        function createTitleSlide(fio, poo, municipality) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1920;
+            canvas.height = 1080;
+            const ctx = canvas.getContext('2d');
+            
+            // Градиентный фон
+            const gradient = ctx.createLinearGradient(0, 0, 1920, 1080);
+            gradient.addColorStop(0, '#667eea');
+            gradient.addColorStop(1, '#764ba2');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, 1920, 1080);
+            
+            // Декоративные элементы
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.beginPath();
+            ctx.arc(1920, 0, 400, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(0, 1080, 300, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Заголовок
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 60px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('ПРЕЗЕНТАЦИЯ', 960, 200);
+            
+            // Разделитель
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(760, 250);
+            ctx.lineTo(1160, 250);
+            ctx.stroke();
+            
+            // Текст информации
+            ctx.font = '32px Arial';
+            ctx.textAlign = 'left';
+            const startX = 560;
+            let yPos = 400;
+            const lineHeight = 90;
+            
+            // ФИО
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            ctx.font = '24px Arial';
+            ctx.fillText('Автор:', startX, yPos - 30);
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 42px Arial';
+            ctx.fillText(fio || 'Не указано', startX, yPos);
+            
+            // Организация
+            yPos += lineHeight;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            ctx.font = '24px Arial';
+            ctx.fillText('Организация:', startX, yPos - 30);
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 42px Arial';
+            ctx.fillText(poo || 'Не указано', startX, yPos);
+            
+            // Муниципалитет
+            yPos += lineHeight;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            ctx.font = '24px Arial';
+            ctx.fillText('Муниципалитет:', startX, yPos - 30);
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 42px Arial';
+            ctx.fillText(municipality || 'Не указано', startX, yPos);
+            
+            // Год
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.font = '28px Arial';
+            ctx.fillText(new Date().getFullYear(), 960, 900);
+            
+            return canvas;
+        }
+
+        // Разбиение текста на части для субтитров
+        function splitTextForSubtitles(text, maxChunks) {
+            const words = text.split(' ');
+            const chunks = [];
+            const wordsPerChunk = Math.max(1, Math.floor(words.length / maxChunks));
+            
+            for (let i = 0; i < words.length; i += wordsPerChunk) {
+                const chunk = words.slice(i, i + wordsPerChunk).join(' ');
+                if (chunk.trim()) chunks.push(chunk);
+            }
+            while (chunks.length < maxChunks) {
+                chunks.push(chunks[chunks.length - 1] || '');
+            }
+            return chunks.slice(0, maxChunks);
+        }
+
+        async function createVideo() {
+            const pdfInput = document.getElementById('pdfInput');
+            const text = document.getElementById('textToSpeech').value.trim();
+            const slideDuration = parseFloat(document.getElementById('slideDuration').value) * 1000;
+            const titleDuration = parseFloat(document.getElementById('titleDuration').value) * 1000;
+            const subtitleSize = parseInt(document.getElementById('subtitleSize').value);
+            const audioSource = document.getElementById('audioSource').value;
+            const btn = document.getElementById('createBtn');
+            const stopBtn = document.getElementById('stopBtn');
+
+            // Проверка: либо PDF, либо титульный лист должны быть
+            const hasTitle = document.getElementById('fio').value || document.getElementById('poo').value || document.getElementById('municipality').value;
+            const hasPdf = pdfInput.files.length > 0;
+            
+            if (!hasTitle && !hasPdf) { 
+                log('Заполните титульный лист или выберите PDF файл', 'error'); 
+                return; 
+            }
+            if (!text) { 
+                log('Введите текст для субтитров', 'error'); 
+                return; 
+            }
+
+            btn.disabled = true;
+            stopBtn.disabled = false;
+            isRecording = true;
+            recordedChunks = [];
+            updateProgress(5);
+
+            try {
+                const slides = [];
+                
+                // 1. Создаем титульный слайд (если заполнены данные)
+                if (hasTitle) {
+                    log('📄 Создание титульного листа...');
+                    const fio = document.getElementById('fio').value;
+                    const poo = document.getElementById('poo').value;
+                    const municipality = document.getElementById('municipality').value;
+                    titleSlideCanvas = createTitleSlide(fio, poo, municipality);
+                    slides.push(titleSlideCanvas);
+                    updateProgress(15);
+                }
+
+                // 2. Рендеринг PDF слайдов
+                if (hasPdf) {
+                    log('📄 Конвертация PDF в изображения...');
+                    for (let file of pdfInput.files) {
+                        const arrayBuffer = await file.arrayBuffer();
+                        const pdf = await pdfjsLib.getDocument(arrayBuffer).promise;
+                        for (let i = 1; i <= pdf.numPages; i++) {
+                            const page = await pdf.getPage(i);
+                            const viewport = page.getViewport({ scale: 2 });
+                            const canvas = document.createElement('canvas');
+                            const ctx = canvas.getContext('2d');
+                            canvas.height = viewport.height;
+                            canvas.width = viewport.width;
+                            await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+                            slides.push(canvas);
+                        }
+                    }
+                }
+                
+                if (slides.length === 0) throw new Error('Нет слайдов для показа');
+                log(`✅ Всего слайдов: ${slides.length}`);
+                updateProgress(25);
+
+                // Подготовка субтитров (только для PDF слайдов, не для титульного)
+                const pdfSlidesCount = hasPdf ? pdfInput.files.length > 0 ? 
+                    slides.length - (hasTitle ? 1 : 0) : 0 : 0;
+                const subtitles = splitTextForSubtitles(text, Math.max(1, pdfSlidesCount));
+
+                // 3. Настройка Canvas и Записи
+                const previewContainer = document.getElementById('preview-container');
+                const mainCanvas = document.getElementById('preview');
+                previewContainer.style.display = 'block';
+                mainCanvas.width = 1920;
+                mainCanvas.height = 1080;
+                const ctx = mainCanvas.getContext('2d');
+
+                const stream = mainCanvas.captureStream(30);
+                
+                // 4. НАСТРОЙКА АУДИО
+                if (audioSource === 'mic') {
+                    log('🎤 Запрос доступа к микрофону... Разрешите доступ!');
+                    try {
+                        const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                        const audioTrack = audioStream.getAudioTracks()[0];
+                        stream.addTrack(audioTrack);
+                        log('✅ Микрофон подключен. Говорите во время записи!');
+                    } catch (e) {
+                        log('❌ Нет доступа к микрофону. Запись будет без звука.', 'error');
+                    }
+                } else {
+                    log('🔊 Режим синтеза речи.');
+                }
+
+                // Запуск записи
+                mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+                mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
+                mediaRecorder.onstop = saveVideo;
+                mediaRecorder.start();
+
+                // 5. ЗАПУСК ПОКАЗА
+                let currentSlide = 0;
+                
+                // Синтез речи
+                if (audioSource === 'synth') {
+                    speechUtterance = new SpeechSynthesisUtterance(text);
+                    if (selectedVoice) speechUtterance.voice = selectedVoice;
+                    speechSynthesis.speak(speechUtterance);
+                }
+
+                const showNextSlide = () => {
+                    if (!isRecording || currentSlide >= slides.length) {
+                        stopVideo();
+                        return;
+                    }
+
+                    // Очистка и фон
+                    ctx.fillStyle = 'white';
+                    ctx.fillRect(0, 0, mainCanvas.width, mainCanvas.height);
+                    
+                    // Рисуем слайд
+                    const slide = slides[currentSlide];
+                    const scale = Math.min(mainCanvas.width / slide.width, mainCanvas.height / slide.height);
+                    const x = (mainCanvas.width - slide.width * scale) / 2;
+                    const y = (mainCanvas.height - slide.height * scale) / 2;
+                    ctx.drawImage(slide, x, y, slide.width * scale, slide.height * scale);
+
+                    // Субтитры (только для PDF слайдов, не для титульного)
+                    const isTitleSlide = hasTitle && currentSlide === 0;
+                    if (!isTitleSlide && pdfSlidesCount > 0) {
+                        const subtitleIndex = Math.min(currentSlide - (hasTitle ? 1 : 0), subtitles.length - 1);
+                        const subtitleText = subtitles[subtitleIndex];
+                        
+                        if (subtitleText) {
+                            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                            ctx.fillRect(0, mainCanvas.height - 150, mainCanvas.width, 150);
+                            
+                            ctx.fillStyle = 'white';
+                            ctx.font = `bold ${subtitleSize}px Arial`;
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'middle';
+                            
+                            const words = subtitleText.split(' ');
+                            let line = '';
+                            let lines = [];
+                            const maxWidth = mainCanvas.width - 100;
+                            
+                            for(let n = 0; n < words.length; n++) {
+                                const testLine = line + words[n] + ' ';
+                                const metrics = ctx.measureText(testLine);
+                                if (metrics.width > maxWidth && n > 0) {
+                                    lines.push(line);
+                                    line = words[n] + ' ';
+                                } else {
+                                    line = testLine;
+                                }
+                            }
+                            lines.push(line);
+                            
+                            const lineHeight = subtitleSize * 1.2;
+                            const startY = mainCanvas.height - 100 - ((lines.length - 1) * lineHeight) / 2;
+                            lines.forEach((l, i) => {
+                                ctx.fillText(l.trim(), mainCanvas.width / 2, startY + (i * lineHeight));
+                            });
+                        }
+                    }
+
+                    const totalSlides = slides.length;
+                    const progress = 25 + ((currentSlide + 1) / totalSlides) * 75;
+                    updateProgress(progress);
+                    
+                    const slideType = isTitleSlide ? 'Титульный' : `Слайд ${currentSlide}`;
+                    log(`${slideType} ${currentSlide + 1} из ${totalSlides}`);
+
+                    currentSlide++;
+                    
+                    // Разная длительность для титульного и обычных слайдов
+                    const duration = isTitleSlide ? titleDuration : slideDuration;
+                    setTimeout(showNextSlide, duration);
+                };
+
+                showNextSlide();
+
+            } catch (err) {
+                log(err.message, 'error');
+                resetUI();
+            }
+        }
+
+        function stopVideo() {
+            isRecording = false;
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+            }
+            if (speechUtterance) {
+                speechSynthesis.cancel();
+            }
+        }
+
+        function saveVideo() {
+            const blob = new Blob(recordedChunks, { type: 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'presentation_with_title.webm';
+            a.click();
+            log('✅ Видео скачано! Проверьте папку "Загрузки".', 'success');
+            updateProgress(100);
+            resetUI();
+        }
+
+        function resetUI() {
+            document.getElementById('createBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+            document.getElementById('createBtn').textContent = '🎬 Начать запись видео';
+        }
+    </script>
+</body>
+</html>
